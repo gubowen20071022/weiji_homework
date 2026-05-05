@@ -1,0 +1,144 @@
+\documentclass[UTF8,a4paper,fontset=windows]{ctexart}
+
+\usepackage[left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{setspace}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+
+\setstretch{1.5}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+\pagestyle{plain}
+
+\ctexset{
+	section={
+		format=\centering\heiti\zihao{-3},
+		beforeskip=1.0ex,
+		afterskip=0.8ex
+	},
+	subsection={
+		format=\raggedright\heiti\zihao{4},
+		beforeskip=0.8ex,
+		afterskip=0.5ex
+	}
+}
+
+\title{向量数据库驱动的先进RAG架构}
+\author{谷博文}
+\date{\today}
+\begin{document}
+
+\zihao{-4}
+
+\maketitle
+
+\begin{abstract}
+生成式人工智能进入工业落地阶段后，幻觉、知识滞后和私有数据访问受限成为大语言模型最突出的工程问题。检索增强生成（RAG）通过“先检索、后生成”的方式，把外部知识库纳入模型上下文，从而显著提升回答的可追溯性与时效性。随着企业数据规模持续增长，向量数据库逐渐从单纯存储工具演化为语义检索、权限过滤、混合搜索与实时更新的核心基础设施。本文围绕先进 RAG 的关键技术展开，重点讨论 HNSW 索引、混合检索、重排序、带过滤条件的向量搜索以及云原生存储创新，并总结其在企业知识库、电商搜索与多模态应用中的价值。最后，本文展望了从检索增强生成走向 Agentic RAG 的发展趋势。
+\end{abstract}
+
+\noindent\textbf{关键词：}向量数据库；检索增强生成；HNSW；混合检索；过滤向量搜索；Agentic RAG
+
+\section{引言}
+
+大语言模型虽然具备较强的生成能力，但其知识来源本质上仍受限于训练数据和参数记忆。当用户提出超出模型知识边界的问题时，模型容易生成看似合理却不准确的内容，即“幻觉”。在金融、医疗、法律和企业内部知识问答等场景中，这类错误会直接影响系统可信度，因此需要一种能够把外部知识稳定接入生成模型的方法。
+
+RAG 正是为此而生。它先利用检索模块从知识库中找到相关上下文，再将这些上下文与用户问题共同输入大模型，使回答建立在证据基础之上\cite{lewis2020rag}。与纯生成方案相比，RAG 更适合知识更新频繁、数据分散且权限要求严格的业务环境。对于今天的企业 AI 系统来说，决定 RAG 上限的关键，不只是模型能力本身，更在于向量数据库是否能够在大规模数据下同时保证召回率、时延和安全性\cite{lewis2020rag}。
+
+从工程视角看，RAG 已经从“插件式能力增强”演变为“系统级知识底座”。早期系统多采用单轮向量召回加生成模型直答，流程简单、部署快，但在复杂查询中容易出现召回不足、上下文噪声过高和权限边界不清等问题\cite{lewis2020rag}。随着企业知识规模增长到千万级、亿级文档，检索链路必须具备多阶段处理能力：包括语义切分、索引压缩、混合召回、过滤约束与重排序。这意味着向量数据库不再是一个可替换的底层组件，而是与应用体验、业务指标和治理能力直接耦合的核心基础设施。
+
+进一步地，RAG 的价值并不止于“让回答更像正确答案”，而是通过可追溯上下文建立可信证据链。企业真正关心的不是模型是否“看起来聪明”，而是系统是否能解释答案来源、能否在数据更新后快速反映新事实、能否在权限模型下稳定运行。正因如此，向量数据库在 2026 年后的竞争焦点，正在从单点性能测试转向端到端检索治理能力：即如何在高并发、低时延和多租户约束下维持稳定召回。
+
+\section{关键技术及发展趋势}
+
+先进 RAG 并不是单一模型能力的叠加，而是一条由“数据分块、向量索引、混合召回、重排序、过滤检索、存储更新”组成的端到端流水线。各环节之间存在强耦合关系：分块质量影响召回上限，索引结构决定检索时延，过滤策略影响稳定召回，重排序决定最终答案质量，底层存储能力决定知识更新时效。因此，第二部分先给出整体框架，再分别展开关键技术细节与发展趋势。
+
+\subsection{数据分块：从固定切分到语义切分}
+
+向量数据库驱动的先进 RAG 通常由分块、索引、召回、重排序和过滤等多个环节组成。首先是文档分块。相比固定字符数切分，按标题、段落和章节进行上下文感知分块更能保持语义完整性，有助于后续检索得到“信息闭环”更强的片段。
+
+\subsection{索引结构：HNSW 的效率与代价}
+
+其次是索引结构。HNSW 是目前最常见的近似最近邻算法之一，它通过多层小世界图实现高效搜索：上层负责快速跳转，下层负责精细定位\cite{malkov2020hnsw}。实际应用中，HNSW 往往配合产品量化等压缩方法，在尽量控制内存占用的同时维持较高召回率。对于十亿级数据规模的场景，这类索引结构决定了向量数据库能否真正进入生产系统。
+
+在复杂度层面，HNSW 的在线检索通常可表现出接近对数级的查询效率，但其图构建代价与参数选择高度相关。若图连接度设置过低，召回率会下降；若设置过高，构建时间和内存消耗将明显上升。工程上常见的策略是分层调参：将高频热数据保留较高图质量，冷数据采用更高压缩比，以换取整体成本可控。该策略尤其适用于企业知识库中“少量热点文档高频访问、大量历史文档低频访问”的典型分布。
+
+\subsection{混合检索：语义与关键词协同}
+
+再次是混合检索。纯向量搜索擅长捕捉语义相似性，但在编号、缩写、型号和规则条款等场景下，关键词检索仍然不可替代。因此，先进 RAG 往往将 BM25 等稀疏检索与向量检索结合起来，通过加权融合或学习排序提高稳定性\cite{robertson2009bm25}。很多企业搜索和电商系统已经证明，混合检索比单一向量检索更适合真实业务场景\cite{patel2024acorn}。
+
+\subsection{重排序：从高召回到高精度}
+
+重排序是先进 RAG 的最后一道“精炼”工序。初检返回的 Top-K 结果往往包含噪声，因此通常需要交叉编码器或更强的排序模型重新打分，筛出最相关的少量片段后再送入大语言模型。这样既能减少 Token 消耗，也能提高回答的准确度与一致性。实践中，典型策略是“高召回、强精排、小上下文”：先拉高候选覆盖，再通过精排压缩到 5--8 个片段，从而在准确率与成本之间获得较优折中\cite{patel2024acorn}。
+
+\subsection{底层存储：云原生 WAL 解耦趋势}
+
+在底层存储侧，向量索引的磁盘化布局、压缩和可更新能力正在成为重要趋势。其核心思想是把高性能检索路径与可持续更新能力统一设计，从而更好地适配弹性扩展、故障恢复和低成本持久化。以 DiskANN 为代表的工程实践显示，面向十亿级向量数据的单机高效检索与较低资源占用可以兼顾\cite{subramanya2019diskann}。对于需要频繁增量更新的企业知识库来说，底层写路径与索引维护能力直接决定了“知识上线时效”。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{2.3cm}p{3.1cm}p{4.3cm}p{3.2cm}}
+\toprule
+名称 & 主要特点 & 核心优势 & 典型场景 \\
+\midrule
+Milvus & 开源分布式向量数据库 & 云原生架构、适合高吞吐写入与大规模检索 & 企业知识库、多模态检索 \\
+Qdrant & 面向可组合检索设计 & Filterable HNSW、过滤能力强 & 实时 RAG、边缘 AI \\
+Weaviate & 原生混合搜索支持 & BM25 与向量检索融合 & 企业搜索、语义推荐 \\
+pgvector & PostgreSQL 扩展方案 & 与关系型数据库集成紧密 & 中小规模应用、平滑升级 \\
+\bottomrule
+\end{tabular}
+\caption{主流向量数据库的技术定位}
+\end{table}
+
+\subsection{关键挑战：带过滤条件的向量搜索}
+
+带过滤条件的向量搜索也是企业场景中的关键能力。实际业务通常不会只看语义相似度，还会附加时间、行业、权限、地域等约束。对于这类任务，预过滤可能因候选集过小而影响检索效果，后过滤又可能错过满足条件的结果，因此更先进的做法是在向量搜索过程中同步执行过滤，也就是就地过滤。它能够在结构化约束和语义召回之间取得更好的平衡\cite{chronis2025filtered}。
+
+过滤向量搜索的难点主要来自三种执行路径之间的系统性权衡。第一种是预过滤：先按元数据筛选再做向量检索，优点是结果严格满足约束，缺点是当筛选率过低时会削弱索引优势。第二种是后过滤：先做向量召回再按条件筛选，优点是实现简单，缺点是可能出现“命中不足”导致召回断崖。第三种是就地过滤：在图遍历阶段同步校验过滤条件，将语义邻接与结构约束一体化处理；这一方式在工程实践中更容易同时兼顾时延与准确性，也是近期研究聚焦方向\cite{gollapudi2023filtered,patel2024acorn,chronis2025filtered}。
+
+\subsection{行业实践：从可检索到可用检索}
+
+行业案例也进一步验证了上述结论。在电商场景中，检索系统不仅要理解“语义需求”，还要同时满足库存、价格、类目和促销状态等结构化限制；在模型研发场景中，海量嵌入数据的聚类、过滤和追溯决定了安全评估与对齐迭代效率\cite{patel2024acorn,chronis2025filtered}。由此可见，向量数据库价值并非停留在“更快搜索”，而在于支撑真实业务约束下的“可用搜索”。
+
+\subsection{发展趋势：迈向 Agentic RAG}
+
+从趋势看，先进 RAG 正向 Agentic RAG 过渡。未来系统会由智能体根据问题复杂度动态选择检索策略：简单事实问题走轻量链路，复杂多跳问题自动触发多轮检索、重排序乃至外部工具调用。与此同时，多模态检索将成为常态，文本、图像、音频和视频切片会在统一向量空间中协同检索。这一变化要求向量数据库进一步强化统一索引管理、跨模态对齐和权限一致性。
+
+\subsection{改进建议：评估门控、安全下沉与闭环优化}
+
+结合当前工程实践，本文提出三点改进建议。其一，引入自适应评估门控：让系统先判断问题复杂度，再选择轻量或深度检索链路，以平衡成本与质量。其二，强化检索原生安全：把权限控制前移到索引与检索层，避免仅在生成端做“事后拦截”。其三，建立闭环优化机制：把用户反馈、点击行为和答案质量评估反哺到检索权重与分块策略中，使知识空间随业务变化持续演化。
+
+\section{总结}
+
+向量数据库已经不再只是 RAG 的附属组件，而是整个系统能否落地的基础引擎。它决定了知识如何被切分、存储、索引、过滤和重排，也决定了生成模型能否在实时性和可信性之间取得平衡。本文从分块、索引、混合召回、重排序、过滤搜索与云原生存储六个层面说明：先进 RAG 的核心不是单点模型能力，而是多环节协同后的系统能力。
+
+总体来看，向量数据库驱动的先进 RAG 本质上是在构建一个可更新、可追溯、可治理的知识运行环境。对于企业级 AI 应用而言，这种能力比单纯提升生成质量更关键，因为它直接决定了系统是否能够真正进入核心业务流程\cite{lewis2020rag,chronis2025filtered}。面向 2026 年之后的产业实践，能够长期胜出的系统将不只是“回答更流畅”的系统，而是“检索更可靠、证据更清晰、治理更完备”的系统。
+
+从项目实施路径看，企业可采用“先窄后宽、先稳后快”的渐进式方案：先在单一业务域构建高质量语料、分块和评测基线，再逐步扩展到跨部门知识与多模态数据；先保证可解释、可回溯和权限闭环，再追求更高吞吐和更低时延。通过这一策略，RAG 系统能够在可控风险下持续迭代，避免一次性大规模上线带来的质量震荡与治理失效。
+
+\begin{thebibliography}{9}
+\bibitem{lewis2020rag}
+Lewis P, Perez E, Piktus A, et al. Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks[C]//Advances in Neural Information Processing Systems 33. 2020: 9459-9474. Conference: NeurIPS 2020.
+
+\bibitem{robertson2009bm25}
+Robertson S, Zaragoza H. The Probabilistic Relevance Framework: BM25 and Beyond[J]. Foundations and Trends in Information Retrieval, 2009, 3(4): 333-389. DOI: 10.1561/1500000019.
+
+\bibitem{gollapudi2023filtered}
+Gollapudi S, Karia N, Sivashankar V, et al. Filtered-DiskANN: Graph Algorithms for Approximate Nearest Neighbor Search with Filters[C]//Proceedings of the ACM Web Conference 2023. 2023: 3406-3416. DOI: 10.1145/3543507.3583552.
+
+\bibitem{patel2024acorn}
+Patel L, Kraft P, Guestrin C, et al. ACORN: Performant and Predicate-Agnostic Search Over Vector Embeddings and Structured Data[J]. Proceedings of the ACM on Management of Data, 2024, 2(3): 1-27. DOI: 10.1145/3654923.
+
+\bibitem{subramanya2019diskann}
+Subramanya S J, Devvrit, Kadekodi R, et al. DiskANN: Fast Accurate Billion-point Nearest Neighbor Search on a Single Node[C]//Advances in Neural Information Processing Systems 32. 2019: 13766-13776. Conference: NeurIPS 2019.
+
+\bibitem{malkov2020hnsw}
+Malkov Y A, Yashunin D A. Efficient and Robust Approximate Nearest Neighbor Search Using Hierarchical Navigable Small World Graphs[J]. IEEE Transactions on Pattern Analysis and Machine Intelligence, 2020, 42(4): 824-836. DOI: 10.1109/TPAMI.2018.2889473.
+
+\bibitem{chronis2025filtered}
+Chronis Y, Caminal H, Papakonstantinou Y, et al. Filtered Vector Search: State-of-the-Art and Research Opportunities[J]. Proceedings of the VLDB Endowment, 2025, 18(12): 5488-5492. DOI: 10.14778/3750601.3750700.
+\end{thebibliography}
+
+\end{document}

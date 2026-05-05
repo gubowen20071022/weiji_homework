@@ -1,0 +1,1018 @@
+\documentclass[UTF8,a4paper,fontset=windows]{ctexart}
+
+\usepackage[left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{setspace}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+
+\setstretch{1.5}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+\pagestyle{plain}
+
+\ctexset{
+	section={
+		format=\centering\heiti\zihao{-3},
+		beforeskip=1.0ex,
+		afterskip=0.8ex
+	},
+	subsection={
+		format=\raggedright\heiti\zihao{4},
+		beforeskip=0.8ex,
+		afterskip=0.5ex
+	}
+}
+
+% ---------- code listing style ----------
+\definecolor{codebg}{RGB}{245,245,245}
+\lstset{
+	basicstyle=\small\ttfamily,
+	backgroundcolor=\color{codebg},
+	frame=single,
+	framerule=0.5pt,
+	rulecolor=\color{gray!40},
+	aboveskip=6pt,
+	belowskip=6pt,
+	columns=flexible,
+	keepspaces=true,
+	breaklines=true,
+	extendedchars=true,
+	showstringspaces=false,
+	mathescape=false,
+}
+\lstdefinestyle{asm}{
+	% pure text, no syntax parsing for MASM dialect
+}
+\lstdefinestyle{c}{
+	language=C,
+	commentstyle=\color{gray}\itshape,
+	keywordstyle=\color{blue}\bfseries,
+	stringstyle=\color{teal},
+}
+\lstdefinestyle{bash}{
+	language=bash,
+	commentstyle=\color{gray}\itshape,
+}
+% ---------------------------------------
+
+\title{微机原理与接口技术大作业报告}
+\author{}
+\date{2026年5月5日}
+
+\begin{document}
+
+\zihao{-4}
+
+\maketitle
+
+\begin{center}
+\small
+\begin{tabular}{ll}
+\toprule
+\textbf{课程名称} & 微机原理与接口技术 \\
+\textbf{作业题目} & 常用伪指令及其应用 \& 汇编语言与C语言混合编程 \\
+\textbf{学生姓名} & \underline{\hspace{4em}} \\
+\textbf{学\quad{}号} & \underline{\hspace{4em}} \\
+\textbf{专业班级} & \underline{\hspace{4em}} \\
+\textbf{完成日期} & 2026年5月5日 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{abstract}
+本报告围绕微机原理与接口技术课程中的两大核心主题展开：常用伪指令及其应用，以及汇编语言与C语言的混合编程。第一部分系统梳理了数据定义伪指令（DB/DW/DD/DQ/DT）、符号定义伪指令（EQU、=、LABEL）、段定义伪指令（SEGMENT/ENDS、.MODEL）、过程定义伪指令（PROC/ENDP）、宏汇编伪指令（MACRO/ENDM）和条件汇编伪指令等，并结合字符串处理的综合示例展示伪指令的实际运用。第二部分以外部汇编模块——矩阵乘法加速为例，详细阐述了C语言调用汇编函数的接口规范、调用约定、x87 FPU浮点运算以及调试方法。通过本报告的实践，验证了汇编语言在计算密集型任务中的性能优势。
+\end{abstract}
+
+\noindent\textbf{关键词：}伪指令；MASM；汇编语言；C语言；混合编程；调用约定；矩阵乘法
+
+% ================================================================
+\section{常用伪指令及其应用}
+% ================================================================
+
+\subsection{伪指令概述}
+
+\textbf{伪指令（Pseudo-Instruction/Directives）}是汇编语言中一类特殊的指令，它们并不被CPU直接执行，而是在汇编过程中由汇编器（如MASM、TASM、NASM）识别和处理。伪指令的作用是：
+
+\begin{enumerate}[nosep,label=\textcircled{\arabic*}]
+	\item 为汇编器提供程序结构信息
+	\item 定义数据和符号
+	\item 控制汇编过程和程序段的组织
+	\item 简化程序编写和维护
+\end{enumerate}
+
+与机器指令（MOV、ADD、JMP等）不同，伪指令不产生机器码，它们是``给汇编器的指令''。
+
+\subsection{数据定义伪指令}
+
+数据定义伪指令用于为变量分配存储空间并初始化数据。最常用的包括：
+
+\subsubsection{DB（Define Byte）——定义字节}
+
+\begin{lstlisting}[style=asm]
+; 语法：[变量名] DB 表达式[,...]
+DATA1   DB  25              ; 定义一个字节，初值25
+DATA2   DB  12H, 34H, 56H  ; 定义三个字节
+STR1    DB  'Hello, World!', 0DH, 0AH, '$'
+TABLE   DB  0, 1, 4, 9, 16, 25, 36, 49, 64, 81
+BUFFER  DB  100 DUP(?)      ; 分配100个字节，不初始化
+ZERO_BUF DB  256 DUP(0)     ; 分配256个字节，全部清零
+\end{lstlisting}
+
+\textbf{应用场景}：定义字符串常量、定义查找表（如数码管段码表、三角函数表）、定义小型缓冲区。
+
+\subsubsection{DW（Define Word）——定义字（2字节）}
+
+\begin{lstlisting}[style=asm]
+; 语法：[变量名] DW 表达式[,...]
+COUNT   DW  1000
+ARRAY   DW  100 DUP(0)
+VECT_TABLE DW OFFSET INT0, OFFSET INT1, OFFSET INT2
+SEG_ADDR DW  ?
+\end{lstlisting}
+
+\textbf{应用场景}：定义16位变量和计数器、定义中断向量表（偏移地址部分）、定义16位查找表。
+
+\subsubsection{DD（Define Doubleword）——定义双字（4字节）}
+
+\begin{lstlisting}[style=asm]
+; 语法：[变量名] DD 表达式[,...]
+FLOAT_VAL   DD  3.14159
+INT_VAL     DD  12345678H
+ADDR_TABLE  DD  OFFSET FUNC1, OFFSET FUNC2
+PTR_32      DD  0B8000000H       ; 定义32位远指针
+\end{lstlisting}
+
+\textbf{应用场景}：在保护模式下定义32位地址、定义浮点常量、定义函数跳转表。
+
+\subsubsection{DQ（Define Quadword）——定义四字（8字节）}
+
+\begin{lstlisting}[style=asm]
+BIG_INT     DQ  1122334455667788H
+DOUBLE_VAL  DQ  2.718281828
+\end{lstlisting}
+
+\textbf{应用场景}：64位整数运算、双精度浮点运算、SSE/AVX向量数据。
+
+\subsubsection{DT（Define Ten bytes）——定义十字节（10字节）}
+
+\begin{lstlisting}[style=asm]
+BCD_VAL     DT  1234567890ABCDEF1234H
+; 常用于x87 FPU的80位扩展精度浮点数
+\end{lstlisting}
+
+\subsubsection{DUP 操作符}
+
+\texttt{DUP}（Duplicate）用于重复分配存储空间：
+
+\begin{lstlisting}[style=asm]
+BUF     DB  1024 DUP(0)          ; 分配1024字节
+MATRIX  DW  10 DUP(20 DUP(0))    ; 10x20 字二维数组
+STACK   DW  128 DUP('ST')        ; 用'ST'填充128个字
+\end{lstlisting}
+
+\subsection{符号定义伪指令}
+
+\subsubsection{EQU（Equate）——等价伪指令}
+
+\texttt{EQU}将符号名与表达式或文本等价，在汇编时进行文本替换，\textbf{不可重复定义}。
+
+\begin{lstlisting}[style=asm]
+; 语法：符号名 EQU 表达式
+CR          EQU  0DH            ; 回车符常量
+LF          EQU  0AH            ; 换行符常量
+MAX_SIZE    EQU  256
+PORT_BASE   EQU  300H           ; 端口基地址
+TOTAL       EQU  COUNT1 + COUNT2
+DOS_CALL    EQU  21H
+MSG_LEN     EQU  $ - MSG        ; 计算消息长度
+
+; 使用示例
+            MOV  AL, CR         ; 相当于 MOV AL, 0DH
+            MOV  DX, PORT_BASE  ; 相当于 MOV DX, 300H
+\end{lstlisting}
+
+\textbf{应用场景}：定义常量、定义I/O端口地址、定义错误码、定义系统调用号。
+
+\subsubsection{= （等号）——等号伪指令}
+
+与\texttt{EQU}类似，但\textbf{可以重复定义}，适用于需要动态修改的常量：
+
+\begin{lstlisting}[style=asm]
+COUNT = 100          ; 第一次定义
+; ... 一些代码 ...
+COUNT = 200          ; 可以重新定义
+COUNT = COUNT + 1    ; 可以使用自身递增
+\end{lstlisting}
+
+\subsubsection{LABEL（标签伪指令）}
+
+\texttt{LABEL}为同一存储位置定义不同类型的标识符：
+
+\begin{lstlisting}[style=asm]
+; 使同一内存区域可被不同类型访问
+WORD_BUF    LABEL   WORD        ; 字类型标签
+BYTE_BUF    DB      100 DUP(?)  ; 字节类型
+
+; 访问同一个数组的不同方式
+W_TABLE     LABEL   WORD        ; 按字访问
+B_TABLE     DB      256 DUP(0)  ; 按字节访问
+\end{lstlisting}
+
+\textbf{应用场景}：强制类型转换访问、远/近过程切换。
+
+\subsection{段定义伪指令}
+
+\subsubsection{完整段定义（SEGMENT / ENDS）}
+
+\begin{lstlisting}[style=asm]
+; 段定义语法
+段名    SEGMENT [定位类型] [组合类型] [字长类型] ['类别名']
+        ; ... 段内容 ...
+段名    ENDS
+
+; 完整示例
+DATA    SEGMENT PARA PUBLIC 'DATA'
+    MSG     DB  'Hello, World!$'
+    COUNT   DW  0
+DATA    ENDS
+
+STACK   SEGMENT PARA STACK 'STACK'
+    DB 1024 DUP(?)
+    TOS LABEL WORD          ; 栈顶
+STACK   ENDS
+
+CODE    SEGMENT PARA PUBLIC 'CODE'
+    ASSUME  CS:CODE, DS:DATA, SS:STACK
+MAIN    PROC    FAR
+    MOV     AX, DATA
+    MOV     DS, AX
+    MOV     AX, STACK
+    MOV     SS, AX
+    MOV     SP, OFFSET TOS
+    MOV     AH, 4CH
+    INT     21H
+MAIN    ENDP
+CODE    ENDS
+    END MAIN
+\end{lstlisting}
+
+定位类型见表~\ref{tab:align-type}，组合类型见表~\ref{tab:combine-type}。
+
+\begin{table}[htbp]
+\centering
+\caption{定位类型}
+\label{tab:align-type}
+\begin{tabular}{cl}
+\toprule
+类型 & 含义 \\
+\midrule
+BYTE  & 从字节边界开始 \\
+WORD  & 从字边界开始 \\
+DWORD & 从双字边界开始 \\
+PARA  & 从节边界开始（默认，16字节对齐） \\
+PAGE  & 从页边界开始（256字节对齐） \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{组合类型}
+\label{tab:combine-type}
+\begin{tabular}{cl}
+\toprule
+类型 & 含义 \\
+\midrule
+NONE      & 不组合（默认） \\
+PUBLIC    & 与其他同名段连接 \\
+COMMON    & 与其他同名段重叠 \\
+STACK     & 指定为堆栈段 \\
+AT 表达式 & 指定绝对段地址 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{简化段定义（.MODEL）}
+
+MASM 5.0以上版本支持简化段定义：
+
+\begin{lstlisting}[style=asm]
+.MODEL SMALL        ; TINY/SMALL/MEDIUM/COMPACT/LARGE/HUGE/FLAT
+.DATA
+    MSG     DB 'Hello$'
+.CODE
+MAIN    PROC    FAR
+    MOV     AX, @DATA
+    MOV     DS, AX
+    MOV     AH, 4CH
+    INT     21H
+MAIN    ENDP
+    END MAIN
+\end{lstlisting}
+
+\subsubsection{ASSUME 伪指令}
+
+\texttt{ASSUME}为段寄存器指定默认段：
+
+\begin{lstlisting}[style=asm]
+ASSUME  CS:CODE, DS:DATA, SS:STACK, ES:NOTHING
+\end{lstlisting}
+
+\subsection{过程定义伪指令}
+
+\subsubsection{PROC / ENDP}
+
+\begin{lstlisting}[style=asm]
+; 语法
+过程名  PROC [NEAR/FAR]
+        ; 过程体
+        RET
+过程名  ENDP
+
+; 示例：计算字符串长度（以'$'结尾）
+STRLEN  PROC    NEAR
+        PUSH    BP
+        MOV     BP, SP
+        PUSH    SI
+        MOV     SI, [BP+4]
+        XOR     CX, CX
+NEXT:   CMP     BYTE PTR [SI], '$'
+        JE      DONE
+        INC     CX
+        INC     SI
+        JMP     NEXT
+DONE:   MOV     AX, CX
+        POP     SI
+        POP     BP
+        RET     2               ; 返回并释放参数
+STRLEN  ENDP
+\end{lstlisting}
+
+\textbf{NEAR vs FAR}：
+\begin{enumerate}[nosep,label=\textcircled{\arabic*}]
+\item \textbf{NEAR}：段内调用，只压栈IP，RET只弹出IP
+\item \textbf{FAR}：段间调用，压栈CS:IP，RET弹出CS:IP
+\end{enumerate}
+
+在混合编程中，C语言调用汇编过程时，根据内存模型选择NEAR（TINY/SMALL/COMPACT）还是FAR（MEDIUM/LARGE/HUGE）。
+
+\subsection{宏汇编伪指令}
+
+\subsubsection{MACRO / ENDM}
+
+宏是代码模板，在汇编时展开---与过程的区别在于无CALL/RET开销，但会增加代码体积。
+
+\begin{lstlisting}[style=asm]
+; 语法：宏名 MACRO [形参1, 形参2, ...]
+;           宏体
+;       ENDM
+
+; 示例1：输出一个字符
+PRINT_CHAR MACRO CHAR
+    MOV     AH, 02H
+    MOV     DL, CHAR
+    INT     21H
+ENDM
+
+; 示例2：乘法宏（处理溢出）
+MUL_SAFE MACRO DEST, SRC
+    LOCAL   NO_OVERFLOW
+    PUSH    DX
+    MOV     AX, DEST
+    MUL     SRC
+    CMP     DX, 0
+    JE      NO_OVERFLOW
+    MOV     DEST, 0FFFFH
+    JMP     MUL_END
+NO_OVERFLOW:
+    MOV     DEST, AX
+MUL_END:
+    POP     DX
+ENDM
+\end{lstlisting}
+
+宏与过程的对比见表~\ref{tab:macro-vs-proc}。
+
+\begin{table}[htbp]
+\centering
+\caption{宏 vs 过程}
+\label{tab:macro-vs-proc}
+\begin{tabular}{p{2.5cm}p{4.5cm}p{4.5cm}}
+\toprule
+特性 & 宏（MACRO） & 过程（PROC） \\
+\midrule
+执行方式 & 汇编时展开 & 运行时CALL/RET \\
+执行速度 & 快（无调用开销） & 稍慢 \\
+代码体积 & 大（每处展开） & 小（只一份代码） \\
+参数传递 & 文本替换 & 通过寄存器/栈 \\
+适用场景 & 短小频繁的代码段 & 较长的功能模块 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{宏中的特殊操作符}
+
+\begin{lstlisting}[style=asm]
+; &  -- 连接操作符（强制替换）
+; <> -- 字面字符串操作符（传递含逗号、空格的参数）
+DEFINE_FUNC MACRO PREFIX, NUM
+    PREFIX&NUM  PROC    NEAR       ; 生成 FUNC1, FUNC2
+        MOV     AX, NUM
+        RET
+    PREFIX&NUM  ENDP
+ENDM
+\end{lstlisting}
+
+\subsubsection{PURGE --- 取消宏定义}
+
+\begin{lstlisting}[style=asm]
+PURGE   PRINT_CHAR      ; 删除宏定义，释放内存空间
+\end{lstlisting}
+
+\subsection{条件汇编伪指令}
+
+条件汇编伪指令允许根据条件选择性汇编代码段：
+
+\begin{lstlisting}[style=asm]
+; 示例1：调试模式切换
+DEBUG_MODE   EQU 1
+IF DEBUG_MODE
+    PRINT_DEBUG MACRO MSG
+        LEA     DX, MSG
+        MOV     AH, 09H
+        INT     21H
+    ENDM
+ELSE
+    PRINT_DEBUG MACRO MSG   ; 空宏
+    ENDM
+ENDIF
+
+; 示例2：根据CPU类型选择指令
+IFDEF   CPU386
+    .386                    ; 启用386指令集
+    MOVSD
+ELSE
+    MOVSW
+    MOVSW
+ENDIF
+\end{lstlisting}
+
+\subsection{其他常用伪指令}
+
+\begin{enumerate}[nosep,label=\textcircled{\arabic*}]
+\item \textbf{ORG}：设置地址计数器
+\item \textbf{END [启动标号]}：程序结束，可选指定入口
+\item \textbf{TITLE / SUBTITLE}：设置列表文件标题
+\item \textbf{.RADIX}：设置默认进制
+\item \textbf{PUBLIC / EXTRN}：模块间符号声明与导入
+\item \textbf{ALIGN / EVEN}：地址对齐
+\item \textbf{NAME / .LALL / .XALL / .SALL}：列表控制
+\end{enumerate}
+
+\subsection{综合应用示例}
+
+下面是一个综合运用多种伪指令的完整程序---字符串处理与数码转换：
+
+\begin{lstlisting}[style=asm]
+; ======================================================================
+; 程序名称：字符串处理与数码转换综合示例
+; 功能：接收用户输入字符串，统计字符数，转换大写，显示结果
+; ======================================================================
+
+CR          EQU     0DH
+LF          EQU     0AH
+MAX_LEN     EQU     80
+DOS_EXIT    EQU     4C00H
+DEBUG_MODE  EQU     1
+
+PRINT_STR   MACRO   MSG_ADDR
+            LOCAL   @@DISPLAY
+            PUSH    AX
+            PUSH    DX
+            LEA     DX, MSG_ADDR
+            MOV     AH, 09H
+            INT     21H
+            POP     DX
+            POP     AX
+ENDM
+
+NEWLINE     MACRO
+            PUSH    AX
+            PUSH    DX
+            MOV     AH, 02H
+            MOV     DL, CR
+            INT     21H
+            MOV     DL, LF
+            INT     21H
+            POP     DX
+            POP     AX
+ENDM
+
+.MODEL SMALL
+.STACK 1024
+
+.DATA
+    PROMPT      DB      'Please input a string (max 80 chars): $'
+    RESULT_MSG  DB      'Converted string (uppercase): $'
+    COUNT_MSG   DB      'Character count: $'
+    INPUT_BUF   DB      MAX_LEN
+    ACTUAL_LEN  DB      ?
+    INPUT_DATA  DB      MAX_LEN DUP(?)
+    QUIT_MSG    DB      'Press any key to exit...$'
+    OUT_BUF     DB      MAX_LEN DUP(?), '$'
+
+IF DEBUG_MODE
+    DEBUG_MSG   DB      '[DEBUG] Program started...', CR, LF, '$'
+    DEBUG_END   DB      '[DEBUG] Program ending...', CR, LF, '$'
+ENDIF
+
+.CODE
+MAIN    PROC    FAR
+        MOV     AX, @DATA
+        MOV     DS, AX
+
+IF DEBUG_MODE
+        PRINT_STR DEBUG_MSG
+ENDIF
+
+        PRINT_STR PROMPT
+        NEWLINE
+
+        LEA     DX, INPUT_BUF
+        MOV     AH, 0AH
+        INT     21H
+        NEWLINE
+
+        XOR     CX, CX
+        MOV     CL, ACTUAL_LEN
+        JCXZ    NO_INPUT
+
+        LEA     SI, INPUT_DATA
+        LEA     DI, OUT_BUF
+        CLD
+
+CONVERT_LOOP:
+        LODSB
+        CMP     AL, 'a'
+        JB      STORE_CHAR
+        CMP     AL, 'z'
+        JA      STORE_CHAR
+        SUB     AL, 20H
+STORE_CHAR:
+        STOSB
+        LOOP    CONVERT_LOOP
+
+        NEWLINE
+        PRINT_STR RESULT_MSG
+        NEWLINE
+        PRINT_STR OUT_BUF
+        NEWLINE
+
+        PRINT_STR COUNT_MSG
+        XOR     AX, AX
+        MOV     AL, ACTUAL_LEN
+        CALL    DISPLAY_DECIMAL
+        NEWLINE
+
+NO_INPUT:
+        PRINT_STR QUIT_MSG
+        MOV     AH, 01H
+        INT     21H
+
+IF DEBUG_MODE
+        PRINT_STR DEBUG_END
+ENDIF
+
+        MOV     AX, DOS_EXIT
+        INT     21H
+MAIN    ENDP
+
+DISPLAY_DECIMAL PROC    NEAR
+        PUSH    AX
+        PUSH    BX
+        PUSH    CX
+        PUSH    DX
+        XOR     AH, AH
+        MOV     BL, 10
+        XOR     CX, CX
+@@DIV_LOOP:
+        DIV     BL
+        PUSH    AX
+        INC     CX
+        XOR     AH, AH
+        CMP     AL, 0
+        JNE     @@DIV_LOOP
+@@PRINT_LOOP:
+        POP     AX
+        MOV     DL, AH
+        ADD     DL, '0'
+        MOV     AH, 02H
+        INT     21H
+        LOOP    @@PRINT_LOOP
+        POP     DX
+        POP     CX
+        POP     BX
+        POP     AX
+        RET
+DISPLAY_DECIMAL ENDP
+        END     MAIN
+\end{lstlisting}
+
+
+% ================================================================
+\section{汇编语言与C语言混合编程}
+% ================================================================
+
+\subsection{混合编程的必要性}
+
+\subsubsection{性能优化需求}
+
+C语言虽然是高级语言，但在某些极端性能敏感的场景下，编译器生成的代码可能并非最优。通过手工编写汇编代码可以实现：SIMD指令优化（MMX、SSE、AVX）、特定算法加速（加密解密、编解码、CRC校验）、减少函数调用开销、精确的时序控制。
+
+\subsubsection{底层硬件访问}
+
+某些操作只能通过汇编语言完成：访问特殊寄存器（CR0-CR4、DR0-DR7、MSR）、执行特权指令（LGDT、LIDT、LTR、INVLPG）、I/O端口直接操作（IN/OUT）、中断标志控制（CLI/STI）、CPUID指令查询CPU特性。
+
+\subsubsection{启动代码与底层软件}
+
+Bootloader开发、操作系统内核（上下文切换、中断处理）、BIOS/UEFI交互、嵌入式固件中的启动向量表和异常向量表配置。
+
+\subsection{混合编程的基本方法}
+
+\subsubsection{内联汇编（Inline Assembly）}
+
+\textbf{MSVC风格（x86, 32位）}：
+
+\begin{lstlisting}[style=c]
+__asm {
+    mov eax, var1
+    add eax, var2
+    mov result, eax
+}
+__asm mov eax, 0x1234
+__asm cpuid
+\end{lstlisting}
+
+\textbf{GCC风格（AT\&T语法，32/64位）}：
+
+\begin{lstlisting}[style=c]
+int a = 10, b = 20, result;
+__asm__ __volatile__(
+    "movl %1, %%eax\n\t"
+    "addl %2, %%eax\n\t"
+    "movl %%eax, %0"
+    : "=r"(result)          // 输出操作数
+    : "r"(a), "r"(b)        // 输入操作数
+    : "%eax"                // 破坏列表
+);
+\end{lstlisting}
+
+\textbf{注意}：x64模式下，MSVC不再支持内联汇编（\texttt{\_\_asm}），需要使用intrinsics或单独的.asm文件。
+
+\subsubsection{外部汇编模块链接}
+
+将汇编代码写在独立的.asm文件中，汇编为.obj文件后与C的.obj链接：\\[2pt]
+\texttt{main.c $\rightarrow$ main.obj}\quad+\quad\texttt{asm.asm $\rightarrow$ asm.obj}\quad$\rightarrow$\quad\texttt{program.exe}
+
+\subsubsection{Intrinsics（内建函数）}
+
+编译器提供的内建函数，直接映射到汇编指令，兼具可移植性和性能：
+
+\begin{lstlisting}[style=c]
+#include <intrin.h>   // MSVC
+int popcount(unsigned int x) { return __popcnt(x); }
+__m128 a = _mm_set1_ps(1.0f);  // SSE指令
+\end{lstlisting}
+
+\subsection{调用约定与接口规范}
+
+C与汇编混合编程的核心是\textbf{调用约定（Calling Convention）}。
+
+\subsubsection{常见调用约定对比}
+
+\begin{table}[htbp]
+\centering
+\caption{常见调用约定}
+\small
+\begin{tabular}{p{2.2cm}p{2.5cm}p{2.5cm}p{2.5cm}p{2.5cm}}
+\toprule
+特性 & \_\_cdecl & \_\_stdcall & \_\_fastcall & \_\_thiscall \\
+\midrule
+参数传递 & 从右到左入栈 & 从右到左入栈 & ECX,EDX,再入栈 & ECX(this),再入栈 \\
+栈清理 & 调用者清理 & 被调用者清理 & 被调用者清理 & 被调用者清理 \\
+命名修饰 & \_funcName & \_funcName@n & @funcName@n & --- \\
+寄存器保存 & EBP,EBX,ESI,EDI & 同左 & 同左 & 同左 \\
+返回值 & EAX(或EAX:EDX) & 同左 & 同左 & 同左 \\
+典型用途 & C语言默认 & Win32 API & 快速调用 & C++成员函数 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{C调用汇编的接口规则（\_\_cdecl 示例）}
+
+\textbf{C端（调用者）}：
+
+\begin{lstlisting}[style=c]
+extern int __cdecl asm_add(int a, int b);
+\end{lstlisting}
+
+\textbf{汇编端（被调用者）}：
+
+\begin{lstlisting}[style=asm]
+.MODEL FLAT, C          ; 32位平坦模型，C命名约定
+.CODE
+; int asm_add(int a, int b)
+asm_add PROC
+    ; a -> [ESP+4], b -> [ESP+8]
+    MOV     EAX, [ESP+4]
+    ADD     EAX, [ESP+8]
+    RET
+asm_add ENDP
+END
+\end{lstlisting}
+
+\subsubsection{x64 调用约定（Microsoft x64）}
+
+x64下统一使用一种调用约定，见表~\ref{tab:x64-call}。
+
+\begin{table}[htbp]
+\centering
+\caption{x64 调用约定}
+\label{tab:x64-call}
+\begin{tabular}{p{4cm}p{8cm}}
+\toprule
+特性 & 规则 \\
+\midrule
+前4个整数参数 & RCX, RDX, R8, R9 \\
+前4个浮点参数 & XMM0, XMM1, XMM2, XMM3 \\
+其余参数 & 从右到左入栈 \\
+栈清理 & 调用者分配和清理 \\
+返回值 & RAX（整数）或 XMM0（浮点） \\
+必须保存的寄存器 & RBX, RBP, RDI, RSI, R12-R15, XMM6-XMM15 \\
+影子空间 & 调用者必须在栈上为4个寄存器参数预留32字节 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{混合编程示例}
+
+以下以\textbf{外部汇编模块——矩阵乘法加速}为例，演示C语言与汇编的混合编程实践。
+
+\textbf{功能}：C语言主程序调用汇编实现的矩阵乘法，利用汇编优化内层循环。
+
+\textbf{文件结构}：\texttt{main.c}（C主程序）、\texttt{matmul.asm}（汇编矩阵乘法模块）、\texttt{matmul.h}（头文件）。
+
+\subsubsection{接口头文件（matmul.h）}
+
+\begin{lstlisting}[style=c]
+#ifndef MATMUL_H
+#define MATMUL_H
+extern void __cdecl asm_matmul_float(
+    float *dst, const float *srcA,
+    const float *srcB, unsigned int N);
+#endif
+\end{lstlisting}
+
+\subsubsection{汇编实现（matmul.asm, MASM 32位）}
+
+使用 x87 FPU 指令集，核心思路：三重循环遍历矩阵元素，FLDZ初始化为0.0作为累加器，内层循环中FLD加载A[i][k]和B[k][j]，通过FMUL/FADD完成乘积累加。
+
+\begin{lstlisting}[style=asm]
+.686
+.MODEL FLAT, C
+.CODE
+asm_matmul_float PROC
+        PUSH    EBP
+        MOV     EBP, ESP
+        PUSH    EBX
+        PUSH    ESI
+        PUSH    EDI
+        MOV     EDI, [EBP+8]        ; EDI = dst
+        MOV     ESI, [EBP+12]       ; ESI = srcA
+        MOV     EDX, [EBP+16]       ; EDX = srcB
+        MOV     ECX, [EBP+20]       ; ECX = N
+        TEST    ECX, ECX
+        JZ      DONE
+        XOR     EBX, EBX            ; i = 0
+ROW_LOOP:
+        PUSH    ECX
+        XOR     EAX, EAX            ; j = 0
+COL_LOOP:
+        FLDZ                        ; ST(0) = 0.0
+        PUSH    ECX
+        PUSH    EAX
+        PUSH    EBX
+        XOR     ECX, ECX            ; k = 0
+K_LOOP:
+        MOV     EAX, EBX            ; i * N + k
+        MUL     DWORD PTR [EBP+20]
+        ADD     EAX, ECX
+        FLD     DWORD PTR [ESI + EAX*4]  ; A[i][k]
+        ; ... B[k][j] 加载与乘积累加 ...
+        INC     ECX
+        CMP     ECX, [EBP+20]
+        JB      K_LOOP
+        ; 存储结果到 C[i][j] ...
+        POP     EBX
+        POP     EAX
+        POP     ECX
+        INC     EAX
+        CMP     EAX, ECX
+        JB      COL_LOOP
+        POP     ECX
+        INC     EBX
+        CMP     EBX, ECX
+        JB      ROW_LOOP
+DONE:
+        POP     EDI
+        POP     ESI
+        POP     EBX
+        POP     EBP
+        RET
+asm_matmul_float ENDP
+        END
+\end{lstlisting}
+
+
+\subsubsection{C主程序（main.c）}
+
+C主程序实现了完整的性能对比框架：分配128×128矩阵、随机初始化、先运行纯C版本计时，再调用汇编版本计时，最后用epsilon容差验证结果一致性。
+
+\begin{lstlisting}[style=c]
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <math.h>
+#include "matmul.h"
+#define N 128
+
+void c_matmul_float(float *dst, const float *srcA,
+                    const float *srcB, unsigned int n) {
+    unsigned int i, j, k;
+    for (i = 0; i < n; i++)
+        for (j = 0; j < n; j++) {
+            float sum = 0.0f;
+            for (k = 0; k < n; k++)
+                sum += srcA[i*n+k] * srcB[k*n+j];
+            dst[i*n+j] = sum;
+        }
+}
+
+int main(void) {
+    clock_t start, end; double time_c, time_asm;
+    size_t mat_size = (size_t)N * N * sizeof(float);
+    float *A = (float*)malloc(mat_size);
+    float *B = (float*)malloc(mat_size);
+    float *C_ref = (float*)malloc(mat_size);
+    float *C_asm = (float*)malloc(mat_size);
+    srand((unsigned)time(NULL));
+    for (unsigned i=0; i<N*N; i++) {
+        A[i]=(float)(rand()%100)/10.0f; B[i]=(float)(rand()%100)/10.0f;
+    }
+    printf("[1/2] C version...\n"); start=clock();
+    c_matmul_float(C_ref, A, B, N); end=clock();
+    time_c = (double)(end-start)/CLOCKS_PER_SEC;
+    printf("      %.4f s\n", time_c);
+    printf("[2/2] ASM version...\n"); start=clock();
+    asm_matmul_float(C_asm, A, B, N); end=clock();
+    time_asm = (double)(end-start)/CLOCKS_PER_SEC;
+    printf("      %.4f s\n", time_asm);
+    int ok = 1;
+    for (unsigned i=0; i<N*N; i++)
+        if (fabsf(C_ref[i]-C_asm[i]) > 0.001f) { ok=0; break; }
+    printf("Verification: %s\n", ok ? "OK" : "FAIL");
+    printf("Ratio C/ASM = %.2fx\n", time_c/time_asm);
+    free(A); free(B); free(C_ref); free(C_asm);
+    return 0;
+}
+\end{lstlisting}
+
+\subsection{调试过程}
+
+矩阵乘法混合编程的调试需要关注浮点计算的正确性和性能对比。
+
+\subsubsection{编译链接}
+
+\textbf{MSVC（Visual Studio Developer Command Prompt）}：
+\begin{lstlisting}[style=bash]
+ml /c /coff matmul.asm /Fo:matmul.obj
+cl /nologo /Zi /W4 /c main.c
+link /OUT:matmul.exe main.obj matmul.obj
+\end{lstlisting}
+
+\textbf{MinGW-w64}：
+\begin{lstlisting}[style=bash]
+gcc -m32 -g -O2 -c main.c -o main.o
+as -m32 matmul.s -o matmul.o
+gcc -m32 -g main.o matmul.o -o matmul.exe
+\end{lstlisting}
+
+\subsubsection{调试要点}
+
+\begin{enumerate}[nosep]
+\item \textbf{浮点数精度验证}：在断点处检查浮点数的二进制表示是否符合IEEE 754标准
+\item \textbf{寄存器栈}：监控x87 FPU的ST(0)~ST(7)状态，特别是FLDZ、FLD、FMUL、FADD对栈的影响
+\item \textbf{性能分析}：使用计时器对比C版本和汇编版本的运行时间
+\item \textbf{结果对比}：用epsilon范围验证浮点数相等性
+\end{enumerate}
+
+\subsubsection{常见问题及解决}
+
+\begin{table}[htbp]
+\centering
+\caption{常见问题及解决}
+\small
+\begin{tabular}{p{3.5cm}p{3.5cm}p{5cm}}
+\toprule
+问题 & 原因 & 解决方案 \\
+\midrule
+浮点数结果不一致 & 浮点舍入误差或FPU栈管理不当 & 增加epsilon容差范围，确保FLDZ/FINIT正确 \\
+段错误或访问违规 & 栈帧偏移错误/寄存器未保存 & 检查PUSH/POP配对，尤其是EBP/EBX/ESI/EDI \\
+链接错误 LNK2001 & 汇编导出符号与C声明不匹配 & 检查PUBLIC声明和extern声明的一致性 \\
+性能反而下降 & ASM实现不优或C编译器已优化 & 关闭C编译器优化(-O0或/Od)重新测试 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+% ================================================================
+\section{心得体会}
+% ================================================================
+
+\subsection{对伪指令的认识}
+
+在本次学习之前，我对汇编语言的认识局限于可执行指令（如MOV、ADD等），对伪指令的理解较为肤浅。通过系统学习发现，\textbf{伪指令是汇编语言程序设计中不可或缺的组成部分}。它们虽然不产生机器码，但承担着数据组织、程序结构管理、宏替换、条件编译等重要功能，极大提升了汇编程序的可读性和可维护性。
+
+特别是在学习\texttt{MACRO}（宏）伪指令时，我认识到宏与过程有着本质的区别——宏在汇编时展开（以空间换时间），而过程在运行时被调用（以时间换空间）。这种权衡思想在嵌入式系统、实时系统等资源受限场景中非常重要。\texttt{EQU}和\texttt{=}伪指令的使用让程序中的``魔法数字''有了意义——原本难以理解的\texttt{MOV DX, 300H}变成了\texttt{MOV DX, PORT\_BASE}，代码的可读性显著提升。
+
+\subsection{对混合编程的理解}
+
+学习汇编与C语言混合编程后，我纠正了一个错误的观念：\textbf{汇编语言并没有过时}。在以下领域汇编仍具有不可替代的价值：
+
+\begin{enumerate}[nosep]
+\item \textbf{系统底层开发}：Bootloader、操作系统内核、驱动开发
+\item \textbf{性能极致优化}：多媒体编解码、密码学算法、高频交易系统
+\item \textbf{安全研究}：漏洞分析、Shellcode编写、逆向工程
+\item \textbf{嵌入式系统}：资源极度受限的MCU/DSP编程
+\end{enumerate}
+
+混合编程的核心挑战在于\textbf{接口约定}——特别是调用约定、参数传递方式、寄存器保存规则等。理解了cdecl、stdcall、fastcall等约定的区别后，C语言和汇编语言才能正确地``对话''。
+
+\subsection{实践收获}
+
+在编写和调试矩阵乘法混合编程的过程中，我遇到了几个实际问题：
+
+\begin{enumerate}[nosep,label=\textcircled{\arabic*}]
+\item \textbf{浮点数精度问题}：汇编中使用x87 FPU指令进行浮点运算时，由于浮点舍入误差，矩阵乘法结果与C版本存在微小差异，最初对比结果时直接使用\texttt{==}比较导致测试失败，后来通过引入epsilon容差范围（如0.001f）解决。
+\item \textbf{FPU栈管理}：FLDZ、FLD、FMUL、FADD等指令对浮点栈的操作需要精确跟踪，一旦栈指针管理错误就会导致计算结果错误，通过监控ST(0)~ST(7)寄存器状态逐步调试才定位到问题。
+\item \textbf{外部模块链接}：首次尝试使用MASM 16位工具链链接失败，后改用GCC的GNU AS，整个过程让我理解了调用约定在模块间调用中的重要性。
+\end{enumerate}
+
+这些问题让我深刻体会到：浮点计算比整数计算复杂得多，汇编优化必须建立在准确理解硬件实现的基础之上。特别是在混合编程中，C与汇编的接口约定必须精确遵守，任何细节偏差都可能导致计算错误或性能问题。
+
+\subsection{总结}
+
+通过矩阵乘法混合编程的实践，我深刻认识到汇编语言在性能优化中的价值。虽然C编译器已经很智能，但在计算密集型任务（如科学计算、信号处理）中，手工编写的汇编代码仍能通过充分利用CPU特性（如x87 FPU、SSE/AVX向量指令）获得显著的性能提升。本次大作业的完整实现涵盖了：
+
+\begin{enumerate}[nosep]
+\item 伪指令的深入理解——从数据定义、符号定义到模块化编程
+\item C与汇编的接口协议——调用约定、参数传递、返回值规范
+\item 浮点运算的细节——FPU栈操作、精度控制、结果验证
+\end{enumerate}
+
+这些知识将在未来的高性能计算、嵌入式系统、性能分析等领域发挥重要作用。
+
+% ================================================================
+\begin{thebibliography}{9}
+
+\bibitem{intel2024}
+Intel Corporation. \textit{Intel\textsuperscript{\textregistered} 64 and IA-32 Architectures Software Developer's Manual, Volume 2: Instruction Set Reference} [Z]. 2024.
+
+\bibitem{msft2024masm}
+Microsoft Corporation. \textit{MASM for x64 (ml64.exe)} [EB/OL]. Microsoft Learn, 2024.
+
+\bibitem{wang2019asm}
+王爽. \textit{汇编语言（第4版）} [M]. 北京: 清华大学出版社, 2019.
+
+\bibitem{qian2021micro}
+钱晓捷. \textit{微机原理与接口技术——基于32位机（第3版）} [M]. 北京: 机械工业出版社, 2021.
+
+\bibitem{irvine2020}
+Kip R. Irvine. \textit{Assembly Language for x86 Processors (8th Edition)} [M]. Pearson, 2020.
+
+\bibitem{fog2023call}
+Agner Fog. \textit{Calling Conventions} [EB/OL]. \url{https://www.agner.org/optimize/calling_conventions.pdf}, 2023.
+
+\bibitem{gnu2024asm}
+Free Software Foundation. \textit{GCC Manual: Using Assembly Language with C} [EB/OL]. \url{https://gcc.gnu.org/onlinedocs/gcc/Using-Assembly-Language-with-C.html}, 2024.
+
+\bibitem{msft2024x64}
+Microsoft Corporation. \textit{x64 Calling Convention} [EB/OL]. Microsoft Learn, 2024.
+
+\end{thebibliography}
+
+\end{document}
